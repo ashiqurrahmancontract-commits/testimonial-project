@@ -1,7 +1,7 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// This is the Prisma schema for the Testimonial Collection Platform (course project).
+// Source of truth: DATA_MODEL.md at the repo root. Every field is tagged [Provisional]
+// in the data-model doc and is subject to change once the course's data-modeling
+// lesson is verified.
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +10,36 @@ generator client {
 
 datasource db {
   provider = "sqlite"
+}
+
+// A single collection space created by the coach.
+// Holds the title and custom message shown to visitors, and owns a set of testimonials.
+model TestimonialSpace {
+  id             String       @id @default(cuid())
+  title          String       // required (Q1, FR-02). Length limit TBD.
+  custom_message String       // required (Q1, FR-03). Length limit TBD.
+  slug           String       @unique // used in /s/<slug>
+  created_at     DateTime     @default(now())
+  updated_at     DateTime     @updatedAt
+
+  testimonials   Testimonial[]
+
+  @@map("testimonial_spaces")
+}
+
+// A single testimonial submitted by a visitor for a given space.
+model Testimonial {
+  id           String   @id @default(cuid())
+  space_id     String
+  author_name  String   // required (Q7). Anonymous fallback not enabled in v1.
+  content      String   // required (Q7). Length limit TBD.
+  rating       Int?     // optional 1-5 (Q4). null = no rating submitted.
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  space        TestimonialSpace @relation(fields: [space_id], references: [id], onDelete: Cascade)
+
+  @@map("testimonials")
+  @@index([space_id])
+  @@index([created_at])
 }
