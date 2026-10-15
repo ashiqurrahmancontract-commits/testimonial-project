@@ -14,6 +14,13 @@ datasource db {
 
 // A single collection space created by the coach.
 // Holds the title and custom message shown to visitors, and owns a set of testimonials.
+//
+// Billing fields (added in Step 5, all optional/nullable so existing rows
+// are unaffected). The platform uses Stripe in test mode; see src/lib/billing.ts.
+//   billing_status         "free" | "active" | "canceled" | "past_due" (default "free")
+//   stripe_customer_id     nullable; set after the first checkout session
+//   stripe_subscription_id nullable; set on subscription.created/active
+//   billing_period_end     nullable; mirrors Stripe's current_period_end
 model TestimonialSpace {
   id             String       @id @default(cuid())
   title          String       // required (Q1, FR-02). Length limit TBD.
@@ -22,9 +29,26 @@ model TestimonialSpace {
   created_at     DateTime     @default(now())
   updated_at     DateTime     @updatedAt
 
+  // --- Billing (nullable; default "free" for existing rows) -----------------
+  billing_status         BillingStatus @default(FREE)
+  stripe_customer_id     String?       @unique
+  stripe_subscription_id String?       @unique
+  billing_period_end     DateTime?
+
   testimonials   Testimonial[]
 
   @@map("testimonial_spaces")
+}
+
+// Mirrors the lifecycle states exposed by Stripe subscriptions. The
+// application treats only "ACTIVE" as "this space can accept new
+// submissions". "PAST_DUE" keeps the dashboard readable but blocks new
+// submissions. "CANCELED" is terminal until the coach reactivates.
+enum BillingStatus {
+  FREE      // default; no checkout completed
+  ACTIVE    // subscription is current
+  PAST_DUE  // payment failed; grace period
+  CANCELED  // subscription canceled; not renewable
 }
 
 // A single testimonial submitted by a visitor for a given space.
