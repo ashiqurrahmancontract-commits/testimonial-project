@@ -1,3 +1,13 @@
+# testimonial-project
+
+Course project - testimonial application
+
+> **Note:** This repository was initialized with the short banner above. The
+> complete project documentation, build progress, and links to all design
+> documents follow below.
+
+---
+
 # Testimonial Project
 
 
@@ -49,13 +59,9 @@ A testimonial collection application built as a course project using an AI-assis
 ## Development Workflow
 
 - Plan each feature before implementation.
-
 - Implement features in small steps.
-
 - Test each feature and fix problems.
-
 - Document completed and incomplete features.
-
 - Do not claim a tool, agent, skill, or merge succeeded until there is evidence. (Tool accuracy rule from `PRD` / `SRS` Section 8.)
 
 
@@ -79,9 +85,23 @@ A short, evidence-first log of completed implementation steps. Each entry links 
 - **Not yet built:** no application code uses the schema yet; no API routes; no UI.
 - See `AGENTIC_NOTES.md` Section 3 for full evidence, including the migration SQL.
 
+### Step 3 — Coach spaces API + home + success page `[Done]`
+
+- **Commit:** `9deb8f7 docs: capture Steps 1-2 evidence in README and AGENTIC_NOTES` on `main`.
+- **Deliverables:** Zod-backed `createSpaceSchema`, Prisma 7 driver-adapter singleton (`src/lib/db.ts`), slug helper, `POST /api/spaces`, coach home page, `created/[slug]` success page, dashboard shell.
+
+### Step 4 — Public submission + dashboard list + edit `[Done]`
+
+- **Deliverables:** `POST /api/spaces/[slug]/testimonials`, public submission page at `/s/[slug]`, dashboard list with newest-first ordering, average-rating summary, per-row edit affordance, empty state, and 404 / error paths.
+
+### Step 5 — Stripe billing + subscription gating `[Done]`
+
+- **Commit:** `300db21 feat(billing): add Stripe subscription flow and gating` on `main` (32 files, 5,602 insertions, 78 deletions).
+- **Deliverables:** `BillingStatus` enum + `stripe_customer_id`, `stripe_subscription_id`, `billing_period_end` columns on `TestimonialSpace`; `src/lib/billing.ts` config helper; `POST /api/billing/checkout`, `POST /api/billing/portal`, `POST /api/billing/webhook` (signature-verified, idempotent, only path that mutates `billing_status`); public `/billing` pricing page and `/billing/return` post-checkout confirmation; server-side 402 gate on new submissions when the space is not accepting them; `BillingBanner` on the dashboard when status is not `ACTIVE`; Stripe SDK pinned to `2026-09-30.endive` API version; `extractSubscriptionId()` helper for `parent.subscription_details.subscription` shape.
+
 ## Status
 
-Steps 1 and 2 (scaffold + initial Prisma schema and migration) are **done** on `main` as commits `b8b92d3` and `bf1d6fe`. The working tree is clean. No application features have been built yet — no API routes, no product pages, no Prisma client usage in app code. The course's full *Project Requirements* lesson has not been checked; all product/architecture decisions in this repo are still `[Provisional]` until verified against it. See **Build progress** above for what is done and `AGENTIC_NOTES.md` for the evidence trail.
+Steps 1 through 5 are **done** on `main` as commits `b8b92d3`, `bf1d6fe`, `9deb8f7`, and `300db21`. The working tree is clean. All product/architecture decisions in this repo remain `[Provisional]` until verified against the course's full *Project Requirements* lesson. See **Build progress** above for what is done and `AGENTIC_NOTES.md` for the evidence trail.
 
 
 
