@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Third-party tooling and scratch files that are not part of the app.
+    ".agents/**",
+    ".tmp-trace-*.js",
   ]),
 ]);
 

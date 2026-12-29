@@ -1,12 +1,14 @@
-// src/app/billing/_components/billing-checkout-button.tsx
-//
-// Step 5 — Client component that POSTs to /api/billing/checkout and
-// redirects the user to the returned Stripe Checkout URL. Shows an
-// inline error if the request fails (e.g. billing unconfigured).
-
 "use client";
 
+// src/app/billing/_components/billing-checkout-button.tsx
+//
+// Client component that POSTs to /api/billing/checkout and redirects the
+// user to the returned Stripe Checkout URL. Shows an inline error if the
+// request fails (e.g. billing unconfigured).
+
 import { useState, useTransition } from "react";
+import { useI18n } from "@/lib/i18n/provider";
+import { Button, Spinner } from "@/app/_components/ui";
 
 export function BillingCheckoutButton({
   spaceId,
@@ -19,6 +21,7 @@ export function BillingCheckoutButton({
   disabled?: boolean;
   disabledLabel?: string;
 }) {
+  const { t } = useI18n();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -33,52 +36,53 @@ export function BillingCheckoutButton({
           body: JSON.stringify({ space_id: spaceId, period }),
         });
       } catch {
-        setError(
-          "Could not reach the server. Check your connection and try again.",
-        );
+        setError(t("create.errorNetwork"));
         return;
       }
       let data: { url?: string; error?: string };
       try {
         data = (await res.json()) as { url?: string; error?: string };
       } catch {
-        setError("The server returned an invalid response.");
+        setError(t("create.errorInvalid"));
         return;
       }
       if (res.ok && data.url) {
         window.location.href = data.url;
         return;
       }
-      setError(
-        data.error ??
-          "Could not start checkout. Please try again in a moment.",
-      );
+      setError(data.error ?? t("billing.checkoutError"));
     });
   }
 
   return (
     <div>
-      <button
+      <Button
         type="button"
         onClick={onClick}
         disabled={disabled || isPending}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        full
+        size="lg"
       >
-        {isPending
-          ? "Opening checkout…"
-          : disabled
-            ? (disabledLabel ?? "Activate Pro")
-            : "Activate Pro"}
-      </button>
-      {error && (
+        {isPending ? (
+          <>
+            <Spinner className="size-4" />
+            {t("common.loading")}
+          </>
+        ) : disabled ? (
+          (disabledLabel ?? t("billing.activate"))
+        ) : (
+          t("billing.activate")
+        )}
+      </Button>
+      {error ? (
         <p
           role="alert"
-          className="mt-2 flex items-start gap-1.5 text-[11px] text-[var(--danger)]"
+          className="mt-3 flex items-start gap-1.5 text-[12.5px] font-medium text-[var(--danger-fg)]"
         >
-          <span className="mt-0.5 inline-block size-1.5 flex-none rounded-full bg-[var(--danger)]" />
+          <span className="mt-1.5 inline-block size-1.5 flex-none rounded-full bg-[var(--danger)]" />
           {error}
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

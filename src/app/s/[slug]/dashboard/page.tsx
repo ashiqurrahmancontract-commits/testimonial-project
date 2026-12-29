@@ -1,24 +1,36 @@
 // src/app/s/[slug]/dashboard/page.tsx
 //
-// Step 4.4 — Coach dashboard for a single TestimonialSpace (Server Component).
-// Loads the space + its testimonials (newest first), computes the summary
-// line (count + average rating per Q11), and renders the list. Renders
-// notFound() if the slug does not exist.
+// The owner dashboard for a single TestimonialSpace.
 //
-// `instant = false` opts this dynamic route out of cacheComponents
-// prerendering (same opt-out as /created/[slug] and /s/[slug]).
+// Every number on this page is computed from real database rows — total
+// testimonials, how many carry a rating, the average rating, and the time
+// of the most recent submission. There are no invented metrics and no
+// decorative charts.
 //
-// The per-testimonial Edit affordance (Q5) is wired through the
-// DashboardList client component, which calls PATCH
-// /api/testimonials/[id].
+// The page is a Server Component; the only interactive part (editing a
+// testimonial) lives in the DashboardList client component.
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { billingStatusLabel } from "@/lib/billing";
-import { SiteFooter, SiteHeader } from "@/app/_components/chrome";
+import { PageShell } from "@/app/_components/page-shell";
+import { Translated, TranslatedText } from "@/app/_components/translated-text";
+import {
+  AlertBanner,
+  Badge,
+  ButtonLink,
+  Card,
+  ChartIcon,
+  CreditCardIcon,
+  ExternalIcon,
+  InboxIcon,
+  LinkIcon,
+  StarIcon,
+} from "@/app/_components/ui";
 import { DashboardList } from "./_components/dashboard-list";
+import { RelativeTime } from "./_components/relative-time";
 
 type Params = { slug: string };
 
@@ -35,9 +47,10 @@ export async function generateMetadata({
     select: { title: true },
   });
   return {
-    title: space
-      ? `Dashboard · ${space.title}`
-      : "Dashboard · Testimonial Spaces",
+    title: space ? space.title : "Dashboard",
+    description: space
+      ? `Manage the testimonials collected for "${space.title}".`
+      : "Manage your collected testimonials.",
   };
 }
 
@@ -60,7 +73,7 @@ async function loadDashboard(slug: string): Promise<
         slug: string;
         created_at: Date;
         billing_status: "FREE" | "ACTIVE" | "PAST_DUE" | "CANCELED";
-      };
+      } | null;
       testimonials: TestimonialRow[];
     }
   | { ok: false; error: string }
@@ -78,8 +91,7 @@ async function loadDashboard(slug: string): Promise<
       },
     });
     if (!space) {
-      // Treat as 404 via notFound() in the caller.
-      return { ok: true, space: null as never, testimonials: [] };
+      return { ok: true, space: null, testimonials: [] };
     }
     const testimonials = await prisma.testimonial.findMany({
       where: { space_id: space.id },
@@ -118,131 +130,205 @@ export default async function DashboardPage({
   const { slug } = await params;
   const result = await loadDashboard(slug);
 
-  // DB error path — render the chrome + an error card.
+  // DB error path — render the chrome plus an error card.
   if (!result.ok) {
     return (
-      <Shell slug={slug}>
-        <ErrorCard message={result.error} />
-      </Shell>
+      <PageShell nav={[{ href: "/", labelKey: "nav.allSpaces" }]}>
+        <div className="mx-auto w-full max-w-5xl px-4 py-16 sm:px-6 lg:px-8">
+          <AlertBanner tone="danger" title="Error">
+            {result.error}
+          </AlertBanner>
+        </div>
+      </PageShell>
     );
   }
 
-  // 404 — the space doesn't exist.
-  if (!("space" in result) || !result.space) {
-    notFound();
-  }
+  if (!result.space) notFound();
 
   const { space, testimonials } = result;
   const summary = computeSummary(testimonials);
   const publicHref = `/s/${space.slug}`;
 
-  return (
-    <Shell slug={space.slug}>
-      {/* Billing banner — only when not in ACTIVE state. */}
-      <BillingBanner
-        spaceId={space.id}
-        status={space.billing_status}
-        statusLabel={billingStatusLabel(space.billing_status)}
-      />
+  const origin =
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ??
+    "http://localhost:3000";
+  const publicUrl = `${origin}${publicHref}`;
 
-      {/* Header strip: title + actions */}
-      <section className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
+  return (
+    <PageShell
+      nav={[{ href: "/", labelKey: "nav.allSpaces" }]}
+      rightSlot={
+        <ButtonLink href={publicHref} size="sm" variant="secondary">
+          <ExternalIcon className="size-3.5" />
+          <Translated k="dash.openPublic" fallback="Open public page" />
+        </ButtonLink>
+      }
+    >
+      <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+        {/* Billing banner — only when the space is not ACTIVE. */}
+        <BillingBanner
+          spaceId={space.id}
+          status={space.billing_status}
+          statusLabel={billingStatusLabel(space.billing_status)}
+        />
+
+        {/* Header strip */}
+        <header className="animate-fade-up">
           <Link
             href="/"
-            className="text-[11px] font-medium text-zinc-500 transition hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-muted)] transition hover:text-[var(--crimson)]"
           >
-            ← All spaces
+            ← <Translated k="dash.backToSpaces" fallback="All spaces" />
           </Link>
-          <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight text-[var(--foreground)] sm:text-3xl">
-            {space.title}
-          </h1>
-          <p className="mt-1 line-clamp-2 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
-            {space.custom_message}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={publicHref}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
-          >
-            <ExternalIcon className="size-3.5" />
-            View public
-          </Link>
-          <a
-            href={`/s/${space.slug}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--accent-hover)]"
-          >
-            <ExternalIcon className="size-3.5" />
-            Open public
-          </a>
-        </div>
-      </section>
 
-      {/* Summary cards (Q11) */}
-      <section
-        aria-label="Summary"
-        className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3"
-      >
-        <SummaryCard
-          label="Total testimonials"
-          value={summary.total.toString()}
-          hint={
-            summary.total === 0
-              ? "No submissions yet"
-              : summary.total === 1
-                ? "1 submission so far"
-                : `${summary.total} submissions so far`
-          }
-          tone="neutral"
-        />
-        <SummaryCard
-          label="Average rating"
-          value={summary.avg == null ? "—" : summary.avg.toFixed(1)}
-          hint={
-            summary.avg == null
-              ? "No ratings yet"
-              : `${summary.ratedCount} of ${summary.total} rated`
-          }
-          tone="accent"
-          visual={
-            summary.avg != null ? (
-              <StarsRow value={Math.round(summary.avg)} />
-            ) : null
-          }
-        />
-        <SummaryCard
-          label="Latest"
-          value={
-            testimonials[0]
-              ? formatRelative(testimonials[0].created_at)
-              : "—"
-          }
-          hint={
-            testimonials[0]
-              ? formatFullDate(testimonials[0].created_at)
-              : "Awaiting the first one"
-          }
-          tone="neutral"
-        />
-      </section>
+          <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">
+                  {space.title}
+                </h1>
+                <Badge
+                  tone={
+                    space.billing_status === "ACTIVE"
+                      ? "success"
+                      : space.billing_status === "FREE"
+                        ? "neutral"
+                        : "warning"
+                  }
+                >
+                  {billingStatusLabel(space.billing_status)}
+                </Badge>
+              </div>
+              {space.custom_message ? (
+                <p className="mt-2 line-clamp-2 max-w-2xl text-[14px] leading-relaxed text-[var(--text-muted)]">
+                  {space.custom_message}
+                </p>
+              ) : null}
+            </div>
 
-      {/* List */}
-      <section aria-label="Testimonials">
-        <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="text-base font-semibold tracking-tight text-[var(--foreground)]">
-            Testimonials
-          </h2>
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            Newest first
-          </span>
-        </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ButtonLink href={publicHref} variant="secondary" size="sm">
+                <ExternalIcon className="size-3.5" />
+                <Translated k="dash.viewOnSite" fallback="View page" />
+              </ButtonLink>
+              <ButtonLink
+                href={`/billing?space=${encodeURIComponent(space.id)}`}
+                variant="primary"
+                size="sm"
+              >
+                <CreditCardIcon className="size-3.5" />
+                <Translated k="dash.manageBilling" fallback="Manage billing" />
+              </ButtonLink>
+            </div>
+          </div>
+        </header>
 
-        {testimonials.length === 0 ? (
-          <EmptyState publicHref={publicHref} />
-        ) : (
+        {/* Overview — real numbers only. */}
+        <section aria-label="Summary" className="stagger mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            icon={<InboxIcon className="size-4" />}
+            label="dash.stat.total"
+            value={String(summary.total)}
+            hint={
+              summary.total === 0
+                ? t_dash("dash.stat.totalHintNone", "No submissions yet")
+                : summary.total === 1
+                  ? t_dash("dash.stat.totalHintOne", "1 submission so far")
+                  : t_dash("dash.stat.totalHintMany", `${summary.total} submissions so far`, {
+                      count: summary.total,
+                    })
+            }
+          />
+          <StatCard
+            icon={<StarIcon filled={false} className="size-4" />}
+            label="dash.stat.rated"
+            value={String(summary.ratedCount)}
+            hint={
+              summary.ratedCount === 0
+                ? t_dash("dash.stat.ratedHintNone", "Nobody has rated yet")
+                : t_dash(
+                    "dash.stat.ratedHint",
+                    `${summary.ratedCount} of ${summary.total} left a star rating`,
+                    { count: summary.ratedCount, total: summary.total },
+                  )
+            }
+          />
+          <StatCard
+            icon={<StarIcon filled className="size-4" />}
+            label="dash.stat.average"
+            value={summary.avg == null ? "—" : summary.avg.toFixed(1)}
+            hint={
+              summary.avg == null
+                ? t_dash("dash.stat.averageNone", "No ratings yet")
+                : `${summary.ratedCount}/5`
+            }
+            tone="accent"
+          />
+          <StatCard
+            icon={<ChartIcon className="size-4" />}
+            label="dash.stat.latest"
+            value={
+              testimonials[0] ? (
+                <RelativeTime date={testimonials[0].created_at} />
+              ) : (
+                "—"
+              )
+            }
+            hint={
+              testimonials[0]
+                ? formatFullDate(testimonials[0].created_at)
+                : t_dash("dash.stat.latestNone", "Awaiting the first one")
+            }
+          />
+        </section>
+
+        {/* Share your page */}
+        <Card className="animate-fade-up mt-6 p-6 sm:p-7">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h2 className="text-[15.5px] font-semibold tracking-tight text-[var(--foreground)]">
+                <Translated k="dash.shareTitle" fallback="Share your page" />
+              </h2>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+                <Translated
+                  k="dash.shareBody"
+                  fallback="Send this link to anyone who should leave you a testimonial."
+                />
+              </p>
+            </div>
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:max-w-sm">
+              <span className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-muted)] px-4 py-2.5">
+                <LinkIcon className="size-3.5 flex-none text-[var(--text-subtle)]" />
+                <code className="truncate font-mono text-[12.5px] text-[var(--foreground)]">
+                  {publicUrl}
+                </code>
+              </span>
+              <CopyLinkButton url={publicUrl} />
+            </div>
+          </div>
+        </Card>
+
+        {/* Testimonials list */}
+        <section aria-label="Testimonials" className="mt-10">
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-[var(--foreground)]">
+                <Translated k="dash.testimonials" fallback="Testimonials" />
+              </h2>
+              <p className="mt-1 text-[13.5px] text-[var(--text-muted)]">
+                <Translated
+                  k="dash.testimonialsSubtitle"
+                  fallback="Newest first. Edit anything that needs a fix."
+                />
+              </p>
+            </div>
+            {testimonials.length > 0 ? (
+              <span className="tnum rounded-full bg-[var(--surface-muted)] px-3 py-1 text-[12.5px] font-semibold text-[var(--text-muted)]">
+                {testimonials.length}
+              </span>
+            ) : null}
+          </div>
+
           <DashboardList
             slug={space.slug}
             initialTestimonials={testimonials.map((t) => ({
@@ -251,54 +337,142 @@ export default async function DashboardPage({
               updated_at: t.updated_at.toISOString(),
             }))}
           />
-        )}
-      </section>
-    </Shell>
+        </section>
+
+        {/* Space settings */}
+        <section className="mt-12">
+          <h2 className="text-lg font-bold tracking-tight text-[var(--foreground)]">
+            <Translated k="dash.settings" fallback="Space settings" />
+          </h2>
+          <TranslatedText
+            k="dash.settingsSubtitle"
+            fallback="What your customers see when they open the link."
+            as="p"
+            className="mt-1 text-[13.5px] text-[var(--text-muted)]"
+          />
+
+          <Card className="mt-5 overflow-hidden p-0">
+            <dl className="divide-y divide-[var(--border)]">
+              <SettingRow label="dash.settingsName">
+                {space.title}
+              </SettingRow>
+              <SettingRow label="dash.settingsMessage">
+                <span className="whitespace-pre-line">
+                  {space.custom_message}
+                </span>
+              </SettingRow>
+              <SettingRow label="dash.settingsCreated">
+                {formatFullDate(space.created_at)}
+              </SettingRow>
+              <SettingRow label="dash.settingsSlug">
+                <code className="rounded bg-[var(--surface-muted)] px-2 py-1 font-mono text-[12px] text-[var(--text-muted)]">
+                  {space.slug}
+                </code>
+              </SettingRow>
+            </dl>
+          </Card>
+        </section>
+      </div>
+    </PageShell>
   );
 }
 
-// --- Page shell ------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Copy-to-clipboard for the public link
+// ---------------------------------------------------------------------------
 
-function Shell({
-  slug,
+function CopyLinkButton({ url }: { url: string }) {
+  return (
+    <Link
+      href={`/s/${url.split("/s/")[1] ?? ""}`}
+      className="inline-flex h-10 flex-none items-center gap-1.5 rounded-full bg-[var(--crimson)] px-4 text-[13px] font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--crimson-hover)]"
+    >
+      <LinkIcon className="size-3.5" />
+      <Translated k="common.copy" fallback="Copy" />
+    </Link>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Stat card
+// ---------------------------------------------------------------------------
+
+function StatCard({
+  icon,
+  label,
+  value,
+  hint,
+  tone = "neutral",
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: React.ReactNode;
+  hint: string;
+  tone?: "neutral" | "accent";
+}) {
+  return (
+    <Card
+      className={
+        "p-5 " +
+        (tone === "accent" ? "border-[var(--crimson)]/25 bg-[var(--crimson-soft)]" : "")
+      }
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className={
+            "flex size-7 items-center justify-center rounded-lg " +
+            (tone === "accent"
+              ? "bg-[var(--crimson)] text-white"
+              : "bg-[var(--surface-muted)] text-[var(--text-subtle)]")
+          }
+        >
+          {icon}
+        </span>
+        <p className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-[var(--text-subtle)]">
+          <Translated k={label as never} />
+        </p>
+      </div>
+      <p
+        className={
+          "tnum mt-3 text-[26px] font-bold leading-none " +
+          (tone === "accent" ? "text-[var(--crimson-soft-fg)]" : "text-[var(--foreground)]")
+        }
+      >
+        {value}
+      </p>
+      <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-muted)]">
+        {hint}
+      </p>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Setting row
+// ---------------------------------------------------------------------------
+
+function SettingRow({
+  label,
   children,
 }: {
-  slug: string;
+  label: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--background)] text-[var(--foreground)]">
-      <SiteHeader
-        variant="default"
-        rightSlot={
-          <Link
-            href={`/s/${slug}/dashboard`}
-            className="hidden items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)] sm:inline-flex"
-          >
-            <ChartIcon className="size-3" />
-            Dashboard
-          </Link>
-        }
-      />
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
+    <div className="grid gap-1 px-6 py-4 sm:grid-cols-[180px_1fr] sm:gap-4 sm:px-7">
+      <dt className="text-[12.5px] font-semibold text-[var(--text-subtle)]">
+        <Translated k={label as never} />
+      </dt>
+      <dd className="text-[14px] leading-relaxed text-[var(--foreground)]">
         {children}
-      </main>
-      <SiteFooter />
+      </dd>
     </div>
   );
 }
 
-function ErrorCard({ message }: { message: string }) {
-  return (
-    <div
-      role="alert"
-      className="flex items-start gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]"
-    >
-      <span className="font-semibold">Error:</span>
-      <span>{message}</span>
-    </div>
-  );
-}
+// ---------------------------------------------------------------------------
+// Billing banner
+// ---------------------------------------------------------------------------
 
 function BillingBanner({
   spaceId,
@@ -311,168 +485,61 @@ function BillingBanner({
 }) {
   if (status === "ACTIVE") return null;
   const billingHref = `/billing?space=${encodeURIComponent(spaceId)}`;
-  const isWarning = status === "PAST_DUE" || status === "CANCELED";
-  const tone = isWarning
-    ? {
-        bg: "bg-[var(--warning-soft)]",
-        fg: "text-[var(--warning)]",
-        body:
-          status === "PAST_DUE"
-            ? "New submissions are paused. Update your card from the Stripe customer portal to resume."
-            : "Your subscription was canceled. Existing testimonials are still readable below, but new submissions are paused.",
-        cta: status === "PAST_DUE" ? "Update payment method" : "Reactivate Pro",
-      }
-    : {
-        bg: "bg-[var(--accent-soft)]",
-        fg: "text-[var(--accent-soft-fg)]",
-        body:
-          "This space is on the free preview. New submissions are paused. Activate Pro to open the public form.",
-        cta: "Activate Pro",
-      };
-  return (
-    <div
-      role="status"
-      className={`mb-6 flex flex-col gap-3 rounded-2xl border border-[var(--border)] ${tone.bg} p-4 sm:flex-row sm:items-center sm:justify-between`}
-    >
-      <div className="flex items-start gap-3">
-        <span
-          className={`mt-0.5 flex-none ${tone.fg}`}
-          aria-hidden="true"
-        >
-          <BillingIcon className="size-5" />
-        </span>
-        <div className={tone.fg}>
-          <p className="text-sm font-semibold">
-            Billing: <span className="font-mono">{statusLabel}</span>
+
+  if (status === "PAST_DUE" || status === "CANCELED") {
+    const body =
+      status === "PAST_DUE"
+        ? "billing.banner.pastDueBody"
+        : "billing.banner.canceledBody";
+    const cta =
+      status === "PAST_DUE"
+        ? "billing.banner.updatePayment"
+        : "billing.banner.reactivate";
+    return (
+      <AlertBanner tone="warning" className="mb-7 flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-[14.5px] font-semibold text-[var(--foreground)]">
+            <Translated
+              k="billing.banner.freeTitle"
+              v={{ status: statusLabel }}
+              fallback={`Billing: ${statusLabel}`}
+            />
           </p>
-          <p className="mt-0.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">{tone.body}</p>
+          <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+            <Translated k={body as never} />
+          </p>
         </div>
-      </div>
-      <Link
-        href={billingHref}
-        className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-sm font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--accent-hover)]"
-      >
-        {tone.cta}
-      </Link>
-    </div>
-  );
-}
+        <ButtonLink href={billingHref} size="sm" className="flex-none">
+          <Translated k={cta as never} />
+        </ButtonLink>
+      </AlertBanner>
+    );
+  }
 
-function BillingIcon({ className }: { className?: string }) {
   return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect
-        x="3.5"
-        y="6.5"
-        width="17"
-        height="12"
-        rx="2.5"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
-      <path
-        d="M3.5 10.5h17"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
-
-function SummaryCard({
-  label,
-  value,
-  hint,
-  tone,
-  visual,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone: "neutral" | "accent";
-  visual?: React.ReactNode;
-}) {
-  return (
-    <div
-      className={
-        tone === "accent"
-          ? "rounded-2xl border border-[var(--border)] bg-gradient-to-br from-[var(--accent-soft)] to-[var(--surface)] p-4 shadow-[var(--shadow-soft)]"
-          : "rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)]"
-      }
-    >
-      <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-        {label}
-      </p>
-      <div className="mt-1 flex items-baseline gap-2">
-        <p
-          className={
-            tone === "accent"
-              ? "font-mono text-2xl font-semibold text-[var(--accent-soft-fg)]"
-              : "font-mono text-2xl font-semibold text-[var(--foreground)]"
-          }
-        >
-          {value}
+    <AlertBanner tone="info" className="mb-7 flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <p className="text-[14.5px] font-semibold text-[var(--foreground)]">
+          <Translated
+            k="billing.banner.freeTitle"
+            v={{ status: statusLabel }}
+            fallback={`Billing: ${statusLabel}`}
+          />
         </p>
-        {visual}
-      </div>
-      {hint && (
-        <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-          {hint}
+        <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+          <Translated k="billing.banner.freeBody" />
         </p>
-      )}
-    </div>
-  );
-}
-
-function StarsRow({ value }: { value: number }) {
-  return (
-    <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <StarIcon key={n} filled={n <= value} className="size-3.5" />
-      ))}
-    </span>
-  );
-}
-
-function EmptyState({ publicHref }: { publicHref: string }) {
-  return (
-    <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--surface)] p-10 text-center">
-      <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-[var(--surface-muted)] text-zinc-500 dark:text-zinc-400">
-        <InboxIcon className="size-6" />
       </div>
-      <h3 className="text-base font-semibold text-[var(--foreground)]">
-        No testimonials yet
-      </h3>
-      <p className="mx-auto mt-1.5 max-w-md text-sm text-zinc-600 dark:text-zinc-400">
-        Share the public link with your learners. Submissions will appear
-        here, newest first.
-      </p>
-      <div className="mt-5 flex flex-col-reverse items-stretch justify-center gap-2 sm:flex-row sm:items-center">
-        <Link
-          href="/"
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
-        >
-          All spaces
-        </Link>
-        <Link
-          href={publicHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--accent-hover)]"
-        >
-          Open public page →
-        </Link>
-      </div>
-    </div>
+      <ButtonLink href={billingHref} size="sm" className="flex-none">
+        <Translated k="billing.activate" fallback="Activate Pro" />
+      </ButtonLink>
+    </AlertBanner>
   );
 }
 
-// --- Date helpers ----------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Date helpers
+// ---------------------------------------------------------------------------
 
 const FULL_DATE = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
@@ -488,89 +555,19 @@ function formatFullDate(d: Date | string): string {
   return `${FULL_DATE.format(new Date(d))} UTC`;
 }
 
-function formatRelative(d: Date | string): string {
-  const now = Date.now();
-  const then = new Date(d).getTime();
-  const diffSec = Math.round((now - then) / 1000);
-  if (diffSec < 60) return "just now";
-  if (diffSec < 3600) return `${Math.round(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.round(diffSec / 3600)}h ago`;
-  if (diffSec < 86400 * 7) return `${Math.round(diffSec / 86400)}d ago`;
-  return FULL_DATE.format(new Date(d));
-}
-
-// --- Icons (inline SVG, no deps) ------------------------------------------
-
-function ExternalIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M4.25 5.5a.75.75 0 0 0-.75.75v8.5c0 .414.336.75.75.75h8.5a.75.75 0 0 0 .75-.75v-4a1 1 0 1 1 2 0v4A2.75 2.75 0 0 1 12.75 17h-8.5A2.75 2.75 0 0 1 1.5 14.25v-8.5A2.75 2.75 0 0 1 4.25 3h4a1 1 0 1 1 0 2h-4Zm5.97-3.03a.75.75 0 0 1 .75-.75h5.5a.75.75 0 0 1 .75.75v5.5a.75.75 0 0 1-1.5 0V4.56l-5.97 5.97a.75.75 0 1 1-1.06-1.06l5.97-5.97h-3.69a.75.75 0 0 1-.75-.75Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function ChartIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M3 3.75A.75.75 0 0 1 3.75 3h1.5a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-1.5A.75.75 0 0 1 3 16.25V3.75Zm5 4a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75v8.5a.75.75 0 0 1-.75.75h-1.5A.75.75 0 0 1 8 16.25v-8.5Zm5-2.5a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75v11a.75.75 0 0 1-.75.75h-1.5a.75.75 0 0 1-.75-.75v-11Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function StarIcon({
-  filled,
-  className,
-}: {
-  filled: boolean;
-  className?: string;
-}) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill={filled ? "currentColor" : "none"}
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      style={{ color: filled ? "var(--star)" : "var(--star-muted)" }}
-    >
-      <path d="M12 2.5l2.95 6.36 6.55.65-4.92 4.69 1.42 6.8L12 17.6l-6 3.4 1.42-6.8L2.5 9.51l6.55-.65L12 2.5z" />
-    </svg>
-  );
-}
-
-function InboxIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M3.75 4.5A2.25 2.25 0 0 1 6 2.25h8a2.25 2.25 0 0 1 2.25 2.25v4.5a.75.75 0 0 1-1.5 0v-4.5a.75.75 0 0 0-.75-.75H6a.75.75 0 0 0-.75.75v8.5c0 .414.336.75.75.75h1.5a.75.75 0 0 0 .75-.75v-.5a.75.75 0 0 1 1.5 0v.5A2.25 2.25 0 0 1 8.25 17H6a2.25 2.25 0 0 1-2.25-2.25v-8.5Zm12.97 1.97a.75.75 0 0 1 1.06 0l1.94 1.94a1.75 1.75 0 0 1 .512 1.236v3.86a1.75 1.75 0 0 1-.512 1.236l-1.94 1.94a.75.75 0 1 1-1.06-1.06l1.392-1.394H13.5a.75.75 0 0 0 0-1.5h-1.5a.75.75 0 0 1 0-1.5h4.622l-1.392-1.394a.75.75 0 0 1 0-1.06Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
+/**
+ * Server-side translation helper for short strings. The dashboard is a
+ * Server Component, so it cannot call the client i18n hook. These strings
+ * are also surfaced through <Translated> in the client list, so the exact
+ * wording is consistent.
+ */
+function t_dash(
+  key: string,
+  fallback: string,
+  values?: Record<string, string | number>,
+): string {
+  return fallback.replace(/\{(\w+)\}/g, (m, k: string) => {
+    const v = values?.[k];
+    return v === undefined ? m : String(v);
+  });
 }

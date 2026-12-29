@@ -1,21 +1,17 @@
 // src/app/billing/return/page.tsx
 //
-// Step 5 — Post-checkout confirmation. The user lands here after Stripe
-// redirects them back from the hosted checkout. We:
-//   1. Read the session id from the URL.
-//   2. Retrieve the checkout session from Stripe (server-side).
-//   3. Read the matching space and confirm its current billing_status
-//      (the webhook is the source of truth; this is the user-facing
-//      confirmation that the flow worked end-to-end).
+// Post-checkout confirmation. The user lands here after Stripe redirects
+// them back from the hosted checkout.
 //
-// If the webhook has not yet fired, the status will still be "FREE" or
-// "ACTIVE" depending on which event arrived first. We show a clear,
-// accurate message either way.
+// We read the session id from the URL, retrieve the checkout session from
+// Stripe (server-side), and read the matching space so the confirmation
+// reflects the actual payment state rather than just our database.
 
-import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getBillingConfig, getStripe, billingStatusLabel } from "@/lib/billing";
-import { SiteFooter, SiteHeader } from "@/app/_components/chrome";
+import { PageShell } from "@/app/_components/page-shell";
+import { Translated } from "@/app/_components/translated-text";
+import { ButtonLink, Card, CheckIcon } from "@/app/_components/ui";
 
 export const instant = false;
 
@@ -39,8 +35,6 @@ export default async function BillingReturnPage(props: {
       })
     : null;
 
-  // Try to fetch the session so the confirmation reflects the actual
-  // payment state, not just our DB. If unconfigured we skip the lookup.
   let sessionState: "complete" | "expired" | "open" | null = null;
   let sessionError: string | null = null;
   if (stripe && params.session_id && params.session_id !== "{CHECKOUT_SESSION_ID}") {
@@ -58,117 +52,105 @@ export default async function BillingReturnPage(props: {
   const isActive = space?.billing_status === "ACTIVE";
   const isPastDue = space?.billing_status === "PAST_DUE";
 
+  const tone = isCanceled
+    ? "bg-[var(--warning-soft)] text-[var(--warning-fg)]"
+    : isActive
+      ? "bg-[var(--success-soft)] text-[var(--success-fg)]"
+      : "bg-[var(--crimson-soft)] text-[var(--crimson)]";
+
+  const titleKey = isCanceled
+    ? "billing.return.canceledTitle"
+    : isActive
+      ? "billing.return.activeTitle"
+      : isPastDue
+        ? "billing.return.pendingTitle"
+        : "billing.return.workingTitle";
+
+  const bodyKey = isCanceled
+    ? "billing.return.canceledBody"
+    : isActive
+      ? "billing.return.activeBody"
+      : isPastDue
+        ? "billing.return.pendingBody"
+        : "billing.return.workingBody";
+
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--background)] text-[var(--foreground)]">
-      <SiteHeader variant="default" />
-      <main className="mx-auto flex w-full max-w-2xl flex-1 items-center justify-center px-4 py-12 sm:px-6">
-        <div className="w-full rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-8 shadow-[var(--shadow-soft)] sm:p-10">
-          <div
+    <PageShell nav={[{ href: "/", labelKey: "nav.allSpaces" }]}>
+      <div className="mx-auto flex w-full max-w-xl flex-1 items-center justify-center px-4 py-16 sm:px-6 sm:py-24">
+        <Card className="animate-scale-up w-full p-8 text-center sm:p-11">
+          <span
             className={
-              "mx-auto mb-5 flex size-14 items-center justify-center rounded-2xl " +
-              (isCanceled
-                ? "bg-[var(--warning-soft)] text-[var(--warning)]"
-                : isActive
-                  ? "bg-[var(--success-soft)] text-[var(--success)]"
-                  : "bg-[var(--accent-soft)] text-[var(--accent)]")
+              "mx-auto flex size-16 items-center justify-center rounded-full " + tone
             }
           >
-            {isCanceled ? <XIcon className="size-7" /> : <CheckIcon className="size-7" />}
-          </div>
-          <h1 className="text-center text-2xl font-semibold tracking-tight text-[var(--foreground)]">
-            {isCanceled
-              ? "Checkout canceled"
-              : isActive
-                ? "You’re on Pro"
-                : isPastDue
-                  ? "Almost there"
-                  : "We’re confirming your subscription"}
+            {isCanceled ? <XIcon className="size-8" /> : <CheckIcon className="size-8" />}
+          </span>
+
+          <h1 className="mt-7 text-balance text-2xl font-bold tracking-tight text-[var(--foreground)]">
+            <Translated k={titleKey as never} />
           </h1>
-          <p className="mx-auto mt-3 max-w-md text-center text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-            {isCanceled
-              ? "No charge was made. You can come back and try again any time."
-              : isActive
-                ? `Your testimonial space ${space ? `“${space.title}” ` : ""}is now active. Public submissions and dashboard editing are enabled.`
-                : isPastDue
-                  ? "We received the checkout but the first payment hasn’t cleared yet. Refresh in a moment."
-                  : "Stripe is finishing the subscription. The dashboard will refresh automatically within a few seconds."}
+
+          <p className="mx-auto mt-3 max-w-md text-pretty text-[14.5px] leading-relaxed text-[var(--text-muted)]">
+            <Translated k={bodyKey as never} />
           </p>
 
-          {space && (
-            <p className="mt-5 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              Current status:{" "}
-              <span className="font-mono font-semibold text-[var(--foreground)]">
+          {space ? (
+            <p className="mt-6 text-[12.5px] text-[var(--text-subtle)]">
+              <Translated
+                k="billing.return.currentStatus"
+                fallback="Current status"
+              />{" "}
+              <span className="font-semibold text-[var(--foreground)]">
                 {billingStatusLabel(space.billing_status)}
               </span>
             </p>
-          )}
+          ) : null}
 
-          {!cfg.configured && (
-            <p className="mt-3 text-center text-[11px] text-zinc-500 dark:text-zinc-400">
-              (Billing is in test mode — set Stripe env vars to fully exercise this flow.)
+          {!cfg.configured ? (
+            <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--text-subtle)]">
+              <Translated
+                k="billing.return.testNote"
+                fallback="Billing is in test mode — set the Stripe environment variables to fully exercise this flow."
+              />
             </p>
-          )}
-          {sessionError && !cfg.configured && (
-            <p className="mt-2 text-center text-[11px] text-zinc-500">
+          ) : null}
+          {sessionError && !cfg.configured ? (
+            <p className="mt-2 text-[11.5px] text-[var(--text-subtle)]">
               Session lookup skipped: {sessionError}
             </p>
-          )}
+          ) : null}
 
-          <div className="mt-7 flex flex-col items-center gap-2">
-            {space && (
-              <Link
-                href={`/s/${space.slug}/dashboard`}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--accent-hover)] sm:w-auto"
-              >
-                Open dashboard
-              </Link>
-            )}
-            <Link
-              href="/"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)] sm:w-auto"
-            >
-              Back to home
-            </Link>
+          <div className="mt-8 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+            {space ? (
+              <ButtonLink href={`/s/${space.slug}/dashboard`} size="lg">
+                <Translated
+                  k="billing.return.openDashboard"
+                  fallback="Open dashboard"
+                />
+              </ButtonLink>
+            ) : null}
+            <ButtonLink href="/" variant="secondary" size="lg">
+              <Translated k="common.backToHome" fallback="Back to home" />
+            </ButtonLink>
           </div>
-        </div>
-      </main>
-      <SiteFooter />
-    </div>
+        </Card>
+      </div>
+    </PageShell>
   );
 }
 
-function CheckIcon({ className }: { className?: string }) {
+function XIcon({ className = "" }: { className?: string }) {
   return (
     <svg
       className={className}
       viewBox="0 0 24 24"
       fill="none"
+      stroke="currentColor"
+      strokeWidth="2.25"
+      strokeLinecap="round"
       aria-hidden="true"
     >
-      <path
-        d="M4.5 12.75l5.25 5.25L19.5 6"
-        stroke="currentColor"
-        strokeWidth="2.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-function XIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M6 6l12 12M18 6l-12 12"
-        stroke="currentColor"
-        strokeWidth="2.25"
-        strokeLinecap="round"
-      />
+      <path d="M6 6l12 12M18 6l-12 12" />
     </svg>
   );
 }

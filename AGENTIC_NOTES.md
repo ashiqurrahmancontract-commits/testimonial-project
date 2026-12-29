@@ -1,6 +1,6 @@
 # Agentic Notes — Testimonial Collection Platform
 
-**Document status:** Step 1 + Step 2 evidence (not yet a full course-submission doc). Updated as work progresses. Do not claim a tool, agent, skill, or merge succeeded until there is evidence.
+**Document status:** Step 1 + Step 2 evidence, plus the full UI/UX redesign (Section 3A). Updated as work progresses. Do not claim a tool, agent, skill, or merge succeeded until there is evidence.
 
 This file records what was actually done, with the specific commands and outputs that prove it. It supports the course's requirement for "evidence is captured for the submission" (PRD Section 8, SRS Section 8) and the **tool accuracy rule**: only mark a tool, sub-agent, skill, hook, MCP server, or parallel-branch merge as "used" when its use is genuine and verified.
 
@@ -116,7 +116,116 @@ CREATE INDEX "testimonials_created_at_idx" ON "testimonials"("created_at");
 
 ---
 
-## 4. Unresolved decisions (carried forward)
+## 3A. Full UI/UX redesign — Elegant Crimson + Cream
+
+A complete visual replacement of every screen in the application, driven by a
+brief that specified the palette (`#A51D36` crimson, `#FAF6EF` cream,
+`#F2EADF` ivory, `#292524` charcoal), mandatory English + বাংলা support,
+responsive behaviour, accessibility, and a hard rule that dashboard figures
+must come from real database rows.
+
+### 3A.1 What changed
+
+| Area | Files |
+| --- | --- |
+| Design tokens & base styles | `src/app/globals.css` (full rewrite — CSS custom properties, `@theme inline` mapping, `:lang(bn)` typography, keyframes, `prefers-reduced-motion` block) |
+| i18n runtime | `src/lib/i18n/dictionary.ts` (~250 keys, compile-enforced `en`/`bn` parity), `src/lib/i18n/provider.tsx` |
+| Primitives | `src/app/_components/ui.tsx` (Button, Card, Field, Badge, AlertBanner, EmptyState, Spinner, Skeleton, Stars, icons) |
+| Chrome | `src/app/_components/chrome.tsx` (header + mobile sheet), `footer.tsx`, `page-shell.tsx` (server wrapper that resolves the copyright year) |
+| Bilingual wrappers | `src/app/_components/translated-text.tsx`, `language-switcher.tsx` |
+| Pages | `page.tsx` (landing + live space list), `created/[slug]/page.tsx`, `s/[slug]/page.tsx`, `s/[slug]/dashboard/page.tsx`, `billing/page.tsx`, `billing/return/page.tsx` |
+| States | `loading.tsx` for `/s/[slug]`, `/created/[slug]`, `/s/[slug]/dashboard`, `/billing`; `not-found.tsx` at four levels; `error.tsx` root boundary |
+
+No backend file changed. No schema change. No API contract change.
+
+### 3A.2 Design decisions worth recording
+
+- **Client-side i18n, not locale-prefixed routes.** The public slug URL *is*
+  the product; adding `/bn/…` prefixes would change every share link. The
+  locale lives in `localStorage` (`ts.locale`) and is read through
+  `useSyncExternalStore`, so Server Components stay Server Components and
+  `<Translated k="…" fallback="…" />` bridges the gap. The server renders
+  English (complete first paint, SEO-friendly); the provider swaps the text
+  immediately after hydration.
+- **No "pending / approved" dashboard metric.** The schema has no status
+  column, so those figures would have been fabricated. The dashboard instead
+  reports four values derivable from real rows: total testimonials, count
+  carrying a rating, average rating, and the most recent submission.
+- **Light theme only.** Crimson-on-cream does not invert gracefully, so a
+  dark mode was deliberately not shipped rather than shipped badly.
+- **`loading.tsx` added but the app is fast.** The skeletons exist and are
+  correct; on this hardware they are rarely seen. They are a safety net for
+  slow networks, not a claim that the app is slow.
+
+### 3A.3 Bugs found and fixed during verification
+
+These were real defects, caught by the checks below, and fixed:
+
+1. **`Translated` had no `fallback` prop.** 28 call sites passed one; the
+   type only allowed `children`. Fixed by adding `fallback?: string` and
+   `const content = hydrated ? t(k, v) : (fallback ?? t(k, v));`.
+2. **`InfoIcon` was imported but not exported** from `ui.tsx`. Added.
+3. **`react-hooks/set-state-in-effect` violations (14).** The i18n provider,
+   the mobile-menu route watcher, and both form error-clearers all set state
+   inside effects. Replaced with `useSyncExternalStore` (i18n provider,
+   `Translated`), a render-phase derived-state comparison (mobile menu), and
+   in-handler clears (both forms).
+4. **`new Date()` in the footer broke the production build.**
+   `Route "/_not-found": Next.js encountered the unstable value new Date()`.
+   The footer was split into `footer.tsx` (client) and the year is now
+   resolved once at module scope in the server wrapper `page-shell.tsx`.
+5. **`Date.now()` in the dashboard's relative-time helper broke prerendering**
+   the same way. Replaced with a `RelativeTime` client component that renders
+   the absolute date on the server and swaps to "2m ago" after hydration.
+6. **`window.location.href = "/"` in `error.tsx`** tripped
+   `@next/next/no-location-assign-relative-destination`. Replaced with
+   `useRouter().push("/")`.
+
+### 3A.4 Verification (all commands run live)
+
+- `npx tsc --noEmit` — clean, zero errors.
+- `npm run lint` — clean, zero errors, zero warnings.
+- `npm run build` — succeeds. Route table: `/` and `/_not-found` static;
+  `/billing`, `/billing/return`, `/created/[slug]`, `/s/[slug]`,
+  `/s/[slug]/dashboard` partial-prerendered; all six API routes dynamic.
+- Route sweep — `200` for `/`, `/billing`, `/billing/return`, `/s/{slug}`,
+  `/s/{slug}/dashboard`, `/created/{slug}`, `/api/spaces`; `404` for an
+  unknown path; unknown slugs render the designed not-found UI.
+- API contracts — `POST /api/spaces` → `201 {slug}`; `400 {errors}` on an
+  empty title and on a missing `custom_message`;
+  `POST /api/spaces/{slug}/testimonials` → `201 {id, created_at}`;
+  `400 {errors}` on a missing name and empty content; `402` on a FREE space;
+  `404` on an unknown slug; `PATCH /api/testimonials/{id}` → `200` and `404`
+  for an unknown id.
+- Browser (Playwright, Chromium) — 11 checks, all passing: English default,
+  switch to Bengali, `html[lang]` and `html[data-locale]` updated, language
+  persists across reload and across navigation, **user-generated testimonial
+  text preserved verbatim while the chrome is Bengali**, empty-submit marks
+  fields `aria-invalid`, dashboard shows the real testimonial and no
+  chart-like wording, no horizontal overflow at 390px, mobile sheet opens and
+  Escape closes it, first Tab focuses the skip link, and **zero console
+  errors across every page**.
+- Browser flows — 3 interactive flows, all passing: create a space through
+  the homepage form (success feedback, link to `/created/{slug}`, title and
+  share link present); submit a testimonial on the public page (keyboard
+  star rating, success state, testimonial appears); edit a testimonial from
+  the dashboard (persisted and reflected in the UI).
+- Database restored to its pre-QA state afterwards: the three original
+  spaces, all `FREE`, with the original single testimonial.
+
+### 3A.5 Tool-accuracy check (Q12)
+
+- **Subagents**: not used for this work. Tagged `[Planned]`.
+- **Skills**: not used for this work. Tagged `[Planned]`.
+- **Parallel branches + clean merge**: not used for this work. Tagged
+  `[Planned]`.
+- **Playwright**: genuinely used, via a temporary script under `scripts/`
+  that was deleted after the run. Screenshots were captured for visual
+  review and then deleted. The `playwright` package was installed with
+  `--no-save`, so it is not a project dependency.
+
+---
+
 
 These items remain open per `DATA_MODEL.md` Section 4 and `PRD` Section 11.2, and will be revisited as later steps land:
 

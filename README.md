@@ -99,9 +99,20 @@ A short, evidence-first log of completed implementation steps. Each entry links 
 - **Commit:** `300db21 feat(billing): add Stripe subscription flow and gating` on `main` (32 files, 5,602 insertions, 78 deletions).
 - **Deliverables:** `BillingStatus` enum + `stripe_customer_id`, `stripe_subscription_id`, `billing_period_end` columns on `TestimonialSpace`; `src/lib/billing.ts` config helper; `POST /api/billing/checkout`, `POST /api/billing/portal`, `POST /api/billing/webhook` (signature-verified, idempotent, only path that mutates `billing_status`); public `/billing` pricing page and `/billing/return` post-checkout confirmation; server-side 402 gate on new submissions when the space is not accepting them; `BillingBanner` on the dashboard when status is not `ACTIVE`; Stripe SDK pinned to `2026-09-30.endive` API version; `extractSubscriptionId()` helper for `parent.subscription_details.subscription` shape.
 
+### Step 6 — Full UI/UX redesign (Elegant Crimson + Cream) `[Done]`
+
+- **Scope:** Every page and component was replaced — homepage, header/navigation, footer, space creation, the creation-success page, the public testimonial page, the owner dashboard, the billing pages, and every loading / empty / success / error / not-found state.
+- **Design system:** A new token set in `src/app/globals.css` built on CSS custom properties — primary crimson `#A51D36`, warm cream background `#FAF6EF`, soft ivory secondary surface `#F2EADF`, deep charcoal text `#292524`, warm neutral borders, and distinct accessible success / warning / error / info colours. Reusable primitives live in `src/app/_components/ui.tsx`.
+- **Bilingual (English + বাংলা):** A visible switcher in the header, a full bilingual dictionary with compile-enforced key parity, and a client-side locale store that persists across navigation and refresh. Bengali uses Hind Siliguri; English uses Inter. **User-generated testimonials are never machine-translated** — submitted content is preserved exactly as written.
+- **Dashboard integrity:** every figure shown is computed from real database rows. Because the schema has no status column, the dashboard reports total testimonials, count carrying a rating, average rating, and the latest submission instead of inventing "pending / approved" figures. There are no decorative charts.
+- **Responsive & accessible:** dedicated mobile layouts (not a shrunken desktop), a mobile navigation sheet with scroll lock and Escape-to-close, skip link, focus-visible rings, `aria-invalid` / `aria-describedby` form feedback, a keyboard-operable star rating, and a global `prefers-reduced-motion` block.
+- **Backend untouched:** no schema change, no API contract change, no mock data.
+- **Verified:** `npx tsc --noEmit`, `npm run lint`, and `npm run build` all pass clean. Every route, every API endpoint (including its validation and error paths), all three interactive flows, and the full bilingual switch were exercised in a real browser with zero console errors.
+- See `AGENTIC_NOTES.md` Section 3A for the full evidence trail and the list of defects found and fixed during verification.
+
 ## Status
 
-Steps 1 through 5 are **done** on `main` as commits `b8b92d3`, `bf1d6fe`, `9deb8f7`, and `300db21`. The working tree is clean. All product/architecture decisions in this repo remain `[Provisional]` until verified against the course's full *Project Requirements* lesson. See **Build progress** above for what is done and `AGENTIC_NOTES.md` for the evidence trail.
+Steps 1 through 5 are **done** on `main` as commits `b8b92d3`, `bf1d6fe`, `9deb8f7`, and `300db21`. Step 6 — the full UI/UX redesign — is complete and verified in the working tree. All product/architecture decisions in this repo remain `[Provisional]` until verified against the course's full *Project Requirements* lesson. See **Build progress** above for what is done and `AGENTIC_NOTES.md` for the evidence trail.
 
 
 

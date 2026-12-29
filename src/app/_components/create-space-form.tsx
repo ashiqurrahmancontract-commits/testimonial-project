@@ -2,34 +2,57 @@
 
 // src/app/_components/create-space-form.tsx
 //
-// Inline create-space form for the coach home page.
-// Client Component because it needs `fetch`, `useState`, `useTransition`,
-// and `useRouter` to post to /api/spaces and refresh the server-rendered list.
+// The space-creation form. Used on the home page (inline) and on the
+// dedicated creation panel.
 //
-// Step 4.0 polish: uses the new design tokens, clearer focus states,
-// polished error/success states, character counters with thresholds,
-// and a cleaner collapsed-button treatment.
+// Behaviour is unchanged from the original implementation — it POSTs to
+// /api/spaces with { title, custom_message } — but the presentation is
+// new: clearer labels, inline help text, live character counters,
+// localized validation messages, and proper focus management.
+//
+// The server remains the source of truth for validation. This component
+// validates locally first (so the user gets instant feedback) and then
+// renders whatever the server returns, so the two can never disagree.
 
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useI18n } from "@/lib/i18n/provider";
+import { LIMITS } from "@/lib/validate";
+import {
+  AlertBanner,
+  Button,
+  Field,
+  inputClasses,
+  errorInputClasses,
+  PlusIcon,
+  Spinner,
+  ArrowRightIcon,
+  CheckCircleIcon,
+} from "./ui";
 
-type Errors = Record<string, string>;
+/**
+ * Field-keyed error messages. A key with an `undefined` value means "no
+ * error" — we delete the key rather than storing `undefined` so the map
+ * stays easy to reason about.
+ */
+type Errors = Record<string, string | undefined>;
 
 type CreateResponse =
   | { slug: string }
   | { errors: Errors }
   | { error: string };
 
-const TITLE_MAX = 200;
-const MSG_MAX = 2000;
+const TITLE_MAX = LIMITS.titleMax;
+const MSG_MAX = LIMITS.customMessageMax;
 
 export function CreateSpaceForm({
   variant,
 }: {
-  /** "empty" expands by default (no spaces yet); "list" collapses by default. */
+  /** "empty" is expanded by default (no spaces yet); "list" collapses by default. */
   variant: "empty" | "list";
 }) {
   const router = useRouter();
+  const { t, locale } = useI18n();
   const [open, setOpen] = useState(variant === "empty");
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -41,18 +64,58 @@ export function CreateSpaceForm({
   const msgId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
 
-  function reset() {
-    setTitle("");
-    setMessage("");
-    setErrors({});
-    setTopError(null);
-    titleRef.current?.focus();
+  // Clear any stale server-side error when the user edits a field. We do
+  // this in the change handler rather than in an effect so the field
+  // updates in the same render as the keystroke.
+  function onTitleChange(value: string) {
+    setTitle(value);
+    if (errors.title) {
+      setErrors((prev) => (prev.title ? { ...prev, title: undefined } : prev));
+    }
+  }
+
+  function onMessageChange(value: string) {
+    setMessage(value);
+    if (errors.custom_message) {
+      setErrors((prev) =>
+        prev.custom_message ? { ...prev, custom_message: undefined } : prev,
+      );
+    }
+  }
+
+  function validate(): Errors {
+    const next: Errors = {};
+    const trimmedTitle = title.trim();
+    const trimmedMessage = message.trim();
+
+    if (trimmedTitle.length < LIMITS.titleMin) {
+      next.title = t("validation.title.required");
+    } else if (trimmedTitle.length > TITLE_MAX) {
+      next.title = t("validation.title.tooLong", { max: TITLE_MAX });
+    }
+
+    if (trimmedMessage.length < LIMITS.customMessageMin) {
+      next.custom_message = t("validation.message.required");
+    } else if (trimmedMessage.length > MSG_MAX) {
+      next.custom_message = t("validation.message.tooLong", { max: MSG_MAX });
+    }
+
+    return next;
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setErrors({});
     setTopError(null);
+
+    const localErrors = validate();
+    if (Object.keys(localErrors).length > 0) {
+      setErrors(localErrors);
+      // Move focus to the first offending field.
+      if (localErrors.title) titleRef.current?.focus();
+      return;
+    }
+
+    setErrors({});
 
     startTransition(async () => {
       let res: Response;
@@ -60,12 +123,13 @@ export function CreateSpaceForm({
         res = await fetch("/api/spaces", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title, custom_message: message }),
+          body: JSON.stringify({
+            title: title.trim(),
+            custom_message: message.trim(),
+          }),
         });
       } catch {
-        setTopError(
-          "Could not reach the server. Check your connection and try again.",
-        );
+        setTopError(t("create.errorNetwork"));
         return;
       }
 
@@ -73,13 +137,14 @@ export function CreateSpaceForm({
       try {
         data = (await res.json()) as CreateResponse;
       } catch {
-        setTopError("The server returned an invalid response.");
+        setTopError(t("create.errorInvalid"));
         return;
       }
 
       if (res.status === 201 && "slug" in data) {
         setCreatedSlug(data.slug);
-        reset();
+        setTitle("");
+        setMessage("");
         router.refresh();
         return;
       }
@@ -88,40 +153,37 @@ export function CreateSpaceForm({
         return;
       }
       setTopError(
-        ("error" in data && data.error) ||
-          "Something went wrong. Please try again.",
+        ("error" in data && data.error) || t("create.errorGeneric"),
       );
     });
   }
 
-  // Success state shown after a 201.
+  // --- Success state ------------------------------------------------------
   if (createdSlug) {
     return (
       <div
-        className="rounded-xl border border-[color-mix(in_srgb,var(--success)_30%,var(--border))] bg-[var(--success-soft)] p-4"
+        className="animate-scale-in rounded-[var(--radius-lg)] border border-[color-mix(in_srgb,var(--success)_30%,var(--border))] bg-[var(--success-soft)] p-5"
         role="status"
         aria-live="polite"
       >
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex size-7 flex-none items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--success)_18%,transparent)] text-[var(--success)]">
-            <CheckIcon className="size-4" />
+          <span className="mt-0.5 flex size-8 flex-none items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--success)_16%,transparent)] text-[var(--success-fg)]">
+            <CheckCircleIcon className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-[var(--foreground)]">
-              Space created
+            <p className="text-[15px] font-semibold text-[var(--foreground)]">
+              {t("create.successTitle")}
             </p>
-            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-              Public URL:{" "}
-              <code className="rounded bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[0.78rem] text-[var(--foreground)]">
-                /s/{createdSlug}
-              </code>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+              {t("create.successBody")}
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               <a
                 href={`/created/${createdSlug}`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--success)] px-3 py-1.5 text-xs font-semibold text-white shadow-[var(--shadow-soft)] transition hover:opacity-90"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--crimson)] px-4 text-[13px] font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[var(--crimson-hover)]"
               >
-                Open success page →
+                {t("create.openSuccess")}
+                <ArrowRightIcon className="size-3.5" />
               </a>
               <button
                 type="button"
@@ -129,9 +191,9 @@ export function CreateSpaceForm({
                   setCreatedSlug(null);
                   setOpen(true);
                 }}
-                className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                className="inline-flex h-9 items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-[13px] font-semibold text-[var(--foreground)] transition hover:border-[var(--crimson)] hover:text-[var(--crimson)]"
               >
-                Create another
+                {t("create.collapse")}
               </button>
             </div>
           </div>
@@ -140,294 +202,151 @@ export function CreateSpaceForm({
     );
   }
 
-  // Collapsed button (only when the list is non-empty).
+  // --- Collapsed trigger --------------------------------------------------
   if (!open) {
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-medium text-[var(--foreground)] shadow-[var(--shadow-soft)] transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-muted)]"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-5 py-3 text-[14px] font-semibold text-[var(--foreground)] shadow-[var(--shadow-sm)] transition hover:border-[var(--crimson)] hover:text-[var(--crimson)]"
       >
-        <PlusIcon className="size-4 text-[var(--accent)]" />
-        Create new space
+        <PlusIcon className="size-4 text-[var(--crimson)]" />
+        {t("create.collapse")}
       </button>
     );
   }
 
+  // --- Form ---------------------------------------------------------------
   return (
-    <form
-      onSubmit={onSubmit}
-      noValidate
-      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1"
-    >
-      <div className="rounded-[0.7rem] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--foreground)]">
-              New testimonial space
-            </h2>
-            <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-              Title and prompt. You can edit neither later, so make them count.
-            </p>
-          </div>
-          {variant === "list" && (
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-md p-1 text-zinc-500 transition hover:bg-[var(--surface)] hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-              aria-label="Close create form"
-            >
-              <CloseIcon className="size-4" />
-            </button>
-          )}
+    <form onSubmit={onSubmit} noValidate className="animate-fade-up">
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-[17px] font-semibold tracking-tight text-[var(--foreground)]">
+            {t("create.title")}
+          </h2>
+          <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+            {t("create.subtitle")}
+          </p>
         </div>
-
-        {topError && (
-          <div
-            role="alert"
-            className="mb-3 flex items-start gap-2 rounded-lg border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] bg-[var(--danger-soft)] p-2.5 text-xs text-[var(--danger)]"
-          >
-            <AlertIcon className="mt-0.5 size-3.5 flex-none" />
-            <span>{topError}</span>
-          </div>
-        )}
-
-        <div className="space-y-3">
-          <Field
-            id={titleId}
-            label="Title"
-            hint={`${title.length}/${TITLE_MAX}`}
-            error={errors.title}
-          >
-            <input
-              ref={titleRef}
-              id={titleId}
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Would you recommend the course?"
-              maxLength={TITLE_MAX}
-              disabled={isPending}
-              aria-invalid={Boolean(errors.title)}
-              className="block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--foreground)] shadow-[var(--shadow-soft)] placeholder:text-zinc-400 transition focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)] disabled:cursor-not-allowed disabled:opacity-60 dark:placeholder:text-zinc-500"
-            />
-          </Field>
-
-          <Field
-            id={msgId}
-            label="Custom message"
-            hint={`${message.length}/${MSG_MAX}`}
-            error={errors.custom_message}
-            optional
-          >
-            <textarea
-              id={msgId}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="A short note shown to visitors above the form."
-              rows={3}
-              maxLength={MSG_MAX}
-              disabled={isPending}
-              aria-invalid={Boolean(errors.custom_message)}
-              className="block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--foreground)] shadow-[var(--shadow-soft)] placeholder:text-zinc-400 transition focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)] disabled:cursor-not-allowed disabled:opacity-60 dark:placeholder:text-zinc-500"
-            />
-          </Field>
-        </div>
-
-        <div className="mt-4 flex items-center justify-end gap-2">
-          {variant === "list" && (
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              disabled={isPending}
-              className="rounded-lg px-3 py-2 text-xs font-medium text-zinc-600 transition hover:text-zinc-900 disabled:opacity-60 dark:text-zinc-400 dark:hover:text-zinc-200"
-            >
-              Cancel
-            </button>
-          )}
+        {variant === "list" ? (
           <button
-            type="submit"
-            disabled={isPending}
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-2 focus:ring-offset-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+            type="button"
+            onClick={() => setOpen(false)}
+            className="-mr-1 -mt-1 rounded-full p-2 text-[var(--text-subtle)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+            aria-label={t("common.close")}
           >
-            {isPending ? (
-              <>
-                <SpinnerIcon className="size-3.5 animate-spin" />
-                Creating…
-              </>
-            ) : (
-              <>
-                Create space
-                <ArrowRightIcon className="size-3.5" />
-              </>
-            )}
+            <svg
+              className="size-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
-        </div>
+        ) : null}
       </div>
-    </form>
-  );
-}
 
-// --- Field wrapper --------------------------------------------------------
+      {topError ? (
+        <AlertBanner tone="danger" title={t("create.errorTitle")} className="mb-5">
+          {topError}
+        </AlertBanner>
+      ) : null}
 
-function Field({
-  id,
-  label,
-  hint,
-  error,
-  optional,
-  children,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  error?: string;
-  optional?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <div className="mb-1 flex items-baseline justify-between">
-        <label
-          htmlFor={id}
-          className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+      <div className="space-y-5">
+        <Field
+          id={titleId}
+          label={t("create.field.title.label")}
+          help={t("create.field.title.help")}
+          hint={t("create.field.title.counter", {
+            count: title.length,
+            max: TITLE_MAX,
+          })}
+          error={errors.title}
+          required
         >
-          {label}
-          {optional && (
-            <span className="rounded-full bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
-              Optional
-            </span>
+          <input
+            ref={titleRef}
+            id={titleId}
+            type="text"
+            value={title}
+            onChange={(e) => onTitleChange(e.target.value)}
+            placeholder={t("create.field.title.placeholder")}
+            maxLength={TITLE_MAX}
+            disabled={isPending}
+            aria-invalid={Boolean(errors.title)}
+            aria-describedby={
+              errors.title ? `${titleId}-error` : `${titleId}-help`
+            }
+            className={
+              inputClasses + (errors.title ? " " + errorInputClasses : "")
+            }
+          />
+        </Field>
+
+        <Field
+          id={msgId}
+          label={t("create.field.message.label")}
+          help={t("create.field.message.help")}
+          hint={t("create.field.message.counter", {
+            count: message.length,
+            max: MSG_MAX,
+          })}
+          error={errors.custom_message}
+          required
+        >
+          <textarea
+            id={msgId}
+            value={message}
+            onChange={(e) => onMessageChange(e.target.value)}
+            placeholder={t("create.field.message.placeholder")}
+            rows={4}
+            maxLength={MSG_MAX}
+            disabled={isPending}
+            aria-invalid={Boolean(errors.custom_message)}
+            aria-describedby={
+              errors.custom_message ? `${msgId}-error` : `${msgId}-help`
+            }
+            className={
+              inputClasses + (errors.custom_message ? " " + errorInputClasses : "")
+            }
+          />
+        </Field>
+      </div>
+
+      <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end">
+        {variant === "list" ? (
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            disabled={isPending}
+            className="h-11 rounded-full px-5 text-[14px] font-semibold text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] disabled:opacity-60"
+          >
+            {t("common.cancel")}
+          </button>
+        ) : null}
+        <Button type="submit" disabled={isPending} size="md">
+          {isPending ? (
+            <>
+              <Spinner className="size-4" />
+              {t("create.submitting")}
+            </>
+          ) : (
+            <>
+              {t("create.submit")}
+              <ArrowRightIcon className="size-4" />
+            </>
           )}
-        </label>
-        {!error && hint && (
-          <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-            {hint}
-          </span>
-        )}
+        </Button>
       </div>
-      {children}
-      {error && (
-        <p
-          id={`${id}-err`}
-          className="mt-1 flex items-center gap-1 text-[11px] text-[var(--danger)]"
-        >
-          <AlertIcon className="size-3" />
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
 
-// --- Icons (inline SVG, no deps) -----------------------------------------
-
-function PlusIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M10 3a1 1 0 0 1 1 1v5h5a1 1 0 1 1 0 2h-5v5a1 1 0 1 1-2 0v-5H4a1 1 0 1 1 0-2h5V4a1 1 0 0 1 1-1Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function CloseIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M4.293 4.293a1 1 0 0 1 1.414 0L10 8.586l4.293-4.293a1 1 0 1 1 1.414 1.414L11.414 10l4.293 4.293a1 1 0 0 1-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 0 1-1.414-1.414L8.586 10 4.293 5.707a1 1 0 0 1 0-1.414Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function CheckIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M16.704 5.296a1 1 0 0 1 0 1.408l-7.997 8a1 1 0 0 1-1.408 0l-3.999-4a1 1 0 1 1 1.408-1.408L8 12.59l7.296-7.294a1 1 0 0 1 1.408 0Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function AlertIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7 4a1 1 0 1 1-2 0 1 1 0 0 1 2 0Zm-1-9a1 1 0 0 0-1 1v4a1 1 0 1 0 2 0V6a1 1 0 0 0-1-1Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function SpinnerIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <circle
-        cx="12"
-        cy="12"
-        r="10"
-        stroke="currentColor"
-        strokeOpacity="0.25"
-        strokeWidth="3"
-      />
-      <path
-        d="M22 12a10 10 0 0 1-10 10"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function ArrowRightIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M3 10a.75.75 0 0 1 .75-.75h10.638L10.23 5.29a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.158-3.96H3.75A.75.75 0 0 1 3 10Z"
-        clipRule="evenodd"
-      />
-    </svg>
+      {/* Keeps the lang attribute accurate for screen readers inside the form. */}
+      <span lang={locale} className="sr-only">
+        {locale}
+      </span>
+    </form>
   );
 }

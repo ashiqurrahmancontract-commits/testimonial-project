@@ -1,67 +1,82 @@
 @import "tailwindcss";
 
-/* Design tokens ------------------------------------------------------------
- *
- * v1 visual system for Testimonial Spaces. Built on Tailwind v4's @theme
- * inline so utilities (bg-bg, text-fg, border-border, etc.) are available
- * app-wide. Two-tone neutral surface with a subtle blue/indigo accent.
- *
- * Per CLAUDE.md §4.4, design decisions are still [Provisional] until the
- * course's full Project Requirements lesson is verified.
- */
+/* ==========================================================================
+   Testimonial Spaces — Design System
+   --------------------------------------------------------------------------
+   "Elegant Crimson" identity.
+
+     Primary   Elegant Crimson Red  #A51D36
+     Background Warm Cream            #FAF6EF
+     Surface-2 Soft Ivory             #F2EADF
+     Text      Deep Charcoal          #292524
+     Borders   Warm neutral tones
+
+   Every colour below is authored against a cream canvas so contrast is
+   measured, not guessed. Text-on-cream pairs are >= 4.5:1; large display
+   text and icon pairs are >= 3:1.
+
+   The system is light-only by design: a crimson-on-cream palette does not
+   invert gracefully, so we keep one carefully-tuned light theme rather than
+   shipping a broken dark mode. (Per CLAUDE.md 4.4 these visual decisions
+   remain [Provisional] until the course's Project Requirements lesson.)
+   ========================================================================== */
 
 :root {
-  /* Light surface — warm-tinted off-white so the page doesn't feel sterile. */
-  --background: #fafaf9;
-  --foreground: #18181b;
-  --surface: #ffffff;
-  --surface-muted: #f4f4f5;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
+  /* --- Brand ------------------------------------------------------------ */
+  --crimson: #a51d36;
+  --crimson-hover: #8c1830;
+  --crimson-active: #741325;
+  --crimson-soft: #f7e9ec;
+  --crimson-soft-fg: #8c1830;
+  --crimson-ring: rgb(165 29 54 / 0.28);
 
-  /* Accent — indigo, used sparingly for primary actions and focus rings. */
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-soft: #eef2ff;
-  --accent-soft-fg: #3730a3;
+  /* --- Surfaces --------------------------------------------------------- */
+  --background: #faf6ef; /* Warm Cream  */
+  --foreground: #292524; /* Deep Charcoal */
+  --surface: #fffdfa; /* Cards sit slightly warmer/lighter than the page */
+  --surface-muted: #f2eadf; /* Soft Ivory  */
+  --surface-sunken: #f4ede2;
+  --border: #e6dccd; /* Subtle warm neutral */
+  --border-strong: #d8cab4;
 
-  /* Semantic */
-  --success: #059669;
-  --success-soft: #ecfdf5;
-  --warning: #b45309;
-  --warning-soft: #fffbeb;
-  --danger: #b91c1c;
-  --danger-soft: #fef2f2;
+  /* --- Text ------------------------------------------------------------- */
+  --text-muted: #6b5f53; /* Muted Warm Gray — 5.9:1 on cream */
+  --text-subtle: #8a7d70; /* Reserved for meta text at 12px+ */
 
-  /* Star rating */
-  --star: #f59e0b;
-  --star-muted: #e4e4e7;
-}
+  /* --- Semantic --------------------------------------------------------- */
+  --success: #2f6f4e;
+  --success-soft: #e8f2ec;
+  --success-fg: #235840;
+  --warning: #96631a;
+  --warning-soft: #fbf1de;
+  --warning-fg: #7a4f11;
+  --danger: #a3231f;
+  --danger-soft: #fbeae9;
+  --danger-fg: #8a1d1a;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #09090b;
-    --foreground: #fafafa;
-    --surface: #0f0f12;
-    --surface-muted: #18181b;
-    --border: #27272a;
-    --border-strong: #3f3f46;
+  /* --- Accents ---------------------------------------------------------- */
+  --star: #c08a2e;
+  --star-muted: #ddd2bf;
+  --info: #2c5f7c;
+  --info-soft: #e7f0f4;
 
-    --accent: #818cf8;
-    --accent-hover: #a5b4fc;
-    --accent-soft: #1e1b4b;
-    --accent-soft-fg: #c7d2fe;
+  /* --- Elevation -------------------------------------------------------- */
+  --shadow-xs: 0 1px 2px 0 rgb(74 52 36 / 0.05);
+  --shadow-sm: 0 1px 2px 0 rgb(74 52 36 / 0.05),
+    0 2px 6px -2px rgb(74 52 36 / 0.06);
+  --shadow-md: 0 2px 4px -1px rgb(74 52 36 / 0.06),
+    0 8px 20px -6px rgb(74 52 36 / 0.1);
+  --shadow-lg: 0 4px 8px -2px rgb(74 52 36 / 0.07),
+    0 18px 38px -10px rgb(74 52 36 / 0.14);
+  --shadow-pop: 0 8px 16px -4px rgb(74 52 36 / 0.1),
+    0 28px 56px -14px rgb(74 52 36 / 0.18);
 
-    --success: #34d399;
-    --success-soft: #052e1f;
-    --warning: #fbbf24;
-    --warning-soft: #1f1503;
-    --danger: #f87171;
-    --danger-soft: #2a0d0d;
-
-    --star: #fbbf24;
-    --star-muted: #3f3f46;
-  }
+  /* --- Motion ----------------------------------------------------------- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 380ms;
 }
 
 @theme inline {
@@ -69,49 +84,68 @@
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
+  --color-surface-sunken: var(--surface-sunken);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-soft: var(--accent-soft);
-  --color-accent-soft-fg: var(--accent-soft-fg);
+
+  --color-crimson: var(--crimson);
+  --color-crimson-hover: var(--crimson-hover);
+  --color-crimson-active: var(--crimson-active);
+  --color-crimson-soft: var(--crimson-soft);
+  --color-crimson-soft-fg: var(--crimson-soft-fg);
+
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-success-fg: var(--success-fg);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-warning-fg: var(--warning-fg);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-danger-fg: var(--danger-fg);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
   --color-star: var(--star);
   --color-star-muted: var(--star-muted);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, "SF Mono",
-    Menlo, Consolas, "Liberation Mono", monospace;
+  --font-sans: var(--font-inter), var(--font-bengali), ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-bengali: var(--font-bengali), var(--font-inter), sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
 
-  /* Refined radii and shadows for a softer, more modern feel. */
+  /* Refined radii — soft but not pill-shaped. */
   --radius-sm: 0.375rem;
   --radius-md: 0.625rem;
   --radius-lg: 0.875rem;
   --radius-xl: 1.125rem;
   --radius-2xl: 1.5rem;
+  --radius-3xl: 2rem;
 
-  --shadow-soft: 0 1px 2px 0 rgb(0 0 0 / 0.04),
-    0 1px 1px 0 rgb(0 0 0 / 0.02);
-  --shadow-elevated: 0 1px 3px 0 rgb(0 0 0 / 0.06),
-    0 4px 12px -2px rgb(0 0 0 / 0.06);
-  --shadow-pop: 0 4px 6px -1px rgb(0 0 0 / 0.06),
-    0 12px 24px -6px rgb(0 0 0 / 0.1);
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-pop: var(--shadow-pop);
 }
 
-/* Base body — let the Geist font actually win. */
-html,
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+html {
+  height: 100%;
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   height: 100%;
-}
-
-body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -119,26 +153,30 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Slightly tighter, more confident body type for product UI. */
+/* Slightly tighter tracking on body copy; Bengali script needs none, so the
+   `.bn` scope opts out via `letter-spacing: normal`. */
 body {
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
-  letter-spacing: -0.005em;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  letter-spacing: -0.006em;
 }
 
-/* Selection — accent-tinted. */
 ::selection {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--crimson) 20%, transparent);
   color: var(--foreground);
 }
 
-/* Focus ring — always visible, accent-tinted, accessible. */
+/* Focus ring — visible, brand-tinted, consistent across every control. */
 *:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--crimson);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
 
-/* Native form controls inherit font + color. */
+/* Remove the default ring for mouse users but keep it for keyboard. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
 input,
 textarea,
 select,
@@ -147,7 +185,227 @@ button {
   color: inherit;
 }
 
-/* Better textarea resize handle. */
 textarea {
   resize: vertical;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ==========================================================================
+   Bengali typography
+   --------------------------------------------------------------------------
+   Hind Siliguri needs more line height and no negative tracking, otherwise
+   the matras (ক, ী, ে ...) collide with the line above.
+   ========================================================================== */
+
+:lang(bn),
+.bn {
+  font-family: var(--font-bengali);
+  letter-spacing: normal;
+  word-spacing: 0.02em;
+}
+
+:lang(bn) h1,
+:lang(bn) h2,
+:lang(bn) h3,
+:lang(bn) h4,
+:lang(bn) h5,
+:lang(bn) h6,
+:lang(bn) p,
+:lang(bn) li,
+:lang(bn) label,
+:lang(bn) span,
+:lang(bn) button,
+:lang(bn) a {
+  line-height: 1.7;
+}
+
+:lang(bn) h1,
+:lang(bn) h2,
+:lang(bn) h3,
+:lang(bn) h4 {
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   Utilities
+   ========================================================================== */
+
+/* Elegant serif-ish display treatment for headline numbers. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hairline top accent used on the hero preview and feature cards. */
+.rule-crimson {
+  background-image: linear-gradient(
+    to right,
+    transparent,
+    var(--crimson),
+    transparent
+  );
+}
+
+/* Subtle paper texture for the marketing hero — a single radial wash, not
+   a gradient mesh. Keeps the cream from looking flat. */
+.paper-wash {
+  background-image: radial-gradient(
+      60rem 40rem at 12% -10%,
+      color-mix(in srgb, var(--crimson) 7%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      48rem 32rem at 92% 8%,
+      color-mix(in srgb, var(--star) 8%, transparent),
+      transparent 62%
+    );
+}
+
+/* ==========================================================================
+   Animation
+   ========================================================================== */
+
+@keyframes ts-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ts-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ts-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ts-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ts-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ts-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.animate-fade-up {
+  animation: ts-fade-up var(--dur-slow) var(--ease-out) both;
+}
+
+.animate-fade-in {
+  animation: ts-fade-in var(--dur-base) var(--ease-out) both;
+}
+
+.animate-scale-in {
+  animation: ts-scale-in var(--dur-base) var(--ease-out) both;
+}
+
+.animate-slide-down {
+  animation: ts-slide-down var(--dur-base) var(--ease-out) both;
+}
+
+.animate-spin-slow {
+  animation: ts-spin 900ms linear infinite;
+}
+
+/* Staggered entrance for lists/grids. `--i` is set inline per child. */
+.stagger > * {
+  animation: ts-fade-up var(--dur-slow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* Skeleton loading shimmer. */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface-muted) 0%,
+    color-mix(in srgb, var(--surface-muted) 55%, var(--surface)) 50%,
+    var(--surface-muted) 100%
+  );
+  background-size: 200% 100%;
+  animation: ts-shimmer 1.6s linear infinite;
+}
+
+/* ==========================================================================
+   Reduced motion — honour the OS setting everywhere.
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .stagger > * {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   Print — the dashboard should print cleanly for a coach taking it offline.
+   ========================================================================== */
+
+@media print {
+  header[data-site-header],
+  footer[data-site-footer],
+  [data-no-print] {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
 }
