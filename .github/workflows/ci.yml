@@ -36,10 +36,12 @@ jobs:
       - name: Run ESLint
         run: npm run lint
 
-      - name: Build Next.js Application
+      - name: Setup Database & Build Next.js Application
         env:
           DATABASE_URL: "file:./dev.db"
           STRIPE_SECRET_KEY: "sk_test_dummy_for_ci_build"
           STRIPE_WEBHOOK_SECRET: "whsec_dummy_for_ci_build"
           NEXT_PUBLIC_APP_URL: "http://localhost:3000"
-        run: npm run build
+        run: |
+          npx prisma migrate deploy --config prisma7.config.ts
+          npm run build
